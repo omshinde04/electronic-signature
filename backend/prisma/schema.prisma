@@ -1,0 +1,589 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum OrgRole {
+  OWNER
+  ADMIN
+  VIEWER
+  RECIPIENT
+}
+
+enum TemplateStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum SigningMode {
+  SEQUENTIAL
+  PARALLEL
+}
+
+enum DocumentStatus {
+  DRAFT
+  SENT
+  IN_PROGRESS
+  PENDING_PROVIDER
+  COMPLETED
+  DECLINED
+  EXPIRED
+}
+
+enum DocumentFileType {
+  ORIGINAL
+  PREPARED
+  COMPLETED
+  CERTIFICATE
+}
+
+enum SignerAuthMethod {
+  MAGIC_LINK
+  SMS_OTP
+  MAGIC_LINK_AND_OTP
+  AADHAAR_ESIGN
+}
+
+enum RecipientStatus {
+  PENDING
+  SENT
+  VIEWED
+  SIGNED
+  DECLINED
+  EXPIRED
+}
+
+enum SignatureMethod {
+  DRAWN
+  TYPED
+  AADHAAR_ESIGN
+}
+
+enum EsignProviderStatus {
+  INITIATED
+  REDIRECTED
+  CALLBACK_RECEIVED
+  VERIFIED
+  FAILED
+}
+
+enum AuditActorType {
+  USER
+  RECIPIENT
+  API_KEY
+  SYSTEM
+  ESIGN_PROVIDER
+  BILLING_PROVIDER
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  DELIVERED
+  RETRYING
+  FAILED
+}
+
+enum PlanCode {
+  TRIAL
+  PRO
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+// ==========================================
+// 1. IDENTITY, ORGANIZATIONS & SESSIONS
+// ==========================================
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  passwordHash String
+  fullName     String
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  memberships             Membership[]      @relation("MemberUser")
+  invitedMemberships      Membership[]      @relation("MemberInvitedBy")
+  refreshTokens           RefreshToken[]
+  createdTemplates        Template[]
+  createdDocuments        Document[]
+  recipientLinks          Recipient[]
+  createdApiKeys          ApiKey[]
+  createdWebhookEndpoints WebhookEndpoint[]
+}
+
+model Organization {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships            Membership[]
+  templates              Template[]
+  documents              Document[]
+  documentFiles          DocumentFile[]
+  recipients             Recipient[]
+  signingTokens          SigningToken[]
+  otpChallenges          OtpChallenge[]
+  signatureRecords       SignatureRecord[]
+  esignTransactions      EsignTransaction[]
+  auditEvents            AuditEvent[]
+  completionCertificates CompletionCertificate[]
+  apiKeys                ApiKey[]
+  webhookEndpoints       WebhookEndpoint[]
+  webhookDeliveries      WebhookDelivery[]
+  subscription           OrganizationSubscription?
+  billingInvoices        BillingInvoice[]
+}
+
+model Membership {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  userId         String   @db.Uuid
+  role           OrgRole
+  invitedById    String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation("MemberUser", fields: [userId], references: [id], onDelete: Cascade)
+  invitedBy    User?        @relation("MemberInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@index([organizationId, role])
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  tokenHash    String    @unique
+  familyId     String    @db.Uuid
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?   @db.Uuid
+  ipAddress    String?
+  userAgent    String?
+  createdAt    DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+}
+
+// ==========================================
+// 2. TEMPLATES & DOCUMENTS
+// ==========================================
+
+model Template {
+  id              String         @id @default(uuid()) @db.Uuid
+  organizationId  String?        @db.Uuid
+  isSystem        Boolean        @default(false)
+  name            String
+  description     String?
+  category        String?
+  storageKey      String         @unique
+  sha256Hash      String
+  fieldSchemaJson Json
+  status          TemplateStatus @default(ACTIVE)
+  createdById     String?        @db.Uuid
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  documents    Document[]
+
+  @@index([organizationId, status])
+  @@index([isSystem, status])
+}
+
+model Document {
+  id                  String         @id @default(uuid()) @db.Uuid
+  organizationId      String         @db.Uuid
+  templateId          String?        @db.Uuid
+  createdById         String         @db.Uuid
+  title               String
+  message             String?
+  status              DocumentStatus @default(DRAFT)
+  signingMode         SigningMode    @default(SEQUENTIAL)
+  fieldValuesJson     Json?
+  currentSigningOrder Int            @default(1)
+  expiresAt           DateTime?
+  sentAt              DateTime?
+  completedAt         DateTime?
+  declinedAt          DateTime?
+  declineReason       String?
+  idempotencyKey      String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  organization          Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  template              Template?              @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  createdBy             User                   @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  files                 DocumentFile[]
+  recipients            Recipient[]
+  signingTokens         SigningToken[]
+  otpChallenges         OtpChallenge[]
+  signatureRecords      SignatureRecord[]
+  esignTransactions     EsignTransaction[]
+  auditEvents           AuditEvent[]
+  completionCertificate CompletionCertificate?
+  webhookDeliveries     WebhookDelivery[]
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, status, createdAt])
+  @@index([status, expiresAt])
+  @@index([createdById])
+}
+
+model DocumentFile {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  documentId     String           @db.Uuid
+  fileType       DocumentFileType
+  fileName       String
+  mimeType       String           @default("application/pdf")
+  sizeBytes      Int
+  storageKey     String           @unique
+  sha256Hash     String
+  createdAt      DateTime         @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  document     Document     @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, fileType])
+  @@index([organizationId, documentId])
+}
+
+// ==========================================
+// 3. RECIPIENTS, SIGNER AUTH & SIGNATURES
+// ==========================================
+
+model Recipient {
+  id              String           @id @default(uuid()) @db.Uuid
+  organizationId  String           @db.Uuid
+  documentId      String           @db.Uuid
+  userId          String?          @db.Uuid
+  name            String
+  email           String
+  phone           String?
+  roleLabel       String           @default("Signer")
+  signingOrder    Int              @default(1)
+  authMethod      SignerAuthMethod @default(MAGIC_LINK)
+  signatureMethod SignatureMethod  @default(DRAWN)
+  placementJson   Json?
+  status          RecipientStatus  @default(PENDING)
+  notifiedAt      DateTime?
+  viewedAt        DateTime?
+  signedAt        DateTime?
+  declinedAt      DateTime?
+  declineReason   String?
+  reminderCount   Int              @default(0)
+  lastReminderAt  DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  document          Document           @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user              User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  signingTokens     SigningToken[]
+  otpChallenges     OtpChallenge[]
+  signatureRecord   SignatureRecord?
+  esignTransactions EsignTransaction[]
+  auditEvents       AuditEvent[]
+
+  @@unique([documentId, email])
+  @@index([organizationId, documentId])
+  @@index([documentId, signingOrder, status])
+  @@index([email])
+}
+
+model SigningToken {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  documentId     String    @db.Uuid
+  recipientId    String    @db.Uuid
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  firstUsedAt    DateTime?
+  consumedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  document     Document     @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  recipient    Recipient    @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, revokedAt])
+  @@index([expiresAt])
+}
+
+model OtpChallenge {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  documentId     String    @db.Uuid
+  recipientId    String    @db.Uuid
+  phone          String
+  otpHash        String
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(5)
+  expiresAt      DateTime
+  verifiedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  document     Document     @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  recipient    Recipient    @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, createdAt])
+  @@index([expiresAt])
+}
+
+model SignatureRecord {
+  id                  String          @id @default(uuid()) @db.Uuid
+  organizationId      String          @db.Uuid
+  documentId          String          @db.Uuid
+  recipientId         String          @unique @db.Uuid
+  method              SignatureMethod
+  typedText           String?
+  fontFamily          String?
+  signatureStorageKey String?
+  signatureSha256     String
+  placementJson       Json
+  consentAccepted     Boolean         @default(true)
+  authVerifiedAt      DateTime
+  ipAddress           String?
+  userAgent           String?
+  signedAt            DateTime        @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  document     Document     @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  recipient    Recipient    @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, documentId])
+}
+
+// ==========================================
+// 4. AADHAAR eSIGN (CCA PROVIDER TRACKING)
+// ==========================================
+
+model EsignTransaction {
+  id                   String              @id @default(uuid()) @db.Uuid
+  organizationId       String              @db.Uuid
+  documentId           String              @db.Uuid
+  recipientId          String              @db.Uuid
+  providerName         String
+  txnRef               String              @unique
+  inputDocSha256       String
+  status               EsignProviderStatus @default(INITIATED)
+  providerResponseCode String?
+  providerCertSubject  String?
+  rawCallbackMetaJson  Json?
+  verifiedAt           DateTime?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  document     Document     @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  recipient    Recipient    @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, documentId])
+  @@index([recipientId, status])
+}
+
+// ==========================================
+// 5. AUDIT TRAIL & COMPLETION CERTIFICATE
+// ==========================================
+
+model AuditEvent {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  documentId     String?        @db.Uuid
+  recipientId    String?        @db.Uuid
+  actorType      AuditActorType
+  actorId        String?
+  actorLabel     String?
+  eventType      String
+  ipAddress      String?
+  userAgent      String?
+  documentSha256 String?
+  metadataJson   Json?
+  prevEventHash  String?
+  eventHash      String
+  createdAt      DateTime       @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  document     Document?    @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  recipient    Recipient?   @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, createdAt])
+  @@index([documentId, createdAt])
+  @@index([eventType])
+}
+
+model CompletionCertificate {
+  id                   String   @id @default(uuid()) @db.Uuid
+  organizationId       String   @db.Uuid
+  documentId           String   @unique @db.Uuid
+  certificateNumber    String   @unique
+  originalDocSha256    String
+  completedDocSha256   String
+  certificatePdfSha256 String
+  providerValidated    Boolean  @default(false)
+  issuedAt             DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  document     Document     @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, issuedAt])
+}
+
+// ==========================================
+// 6. REST API KEYS & WEBHOOKS
+// ==========================================
+
+model ApiKey {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  createdById    String    @db.Uuid
+  name           String
+  keyPrefix      String
+  keyHash        String    @unique
+  scopes         String[]
+  lastUsedAt     DateTime?
+  expiresAt      DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, revokedAt])
+  @@index([keyPrefix])
+}
+
+model WebhookEndpoint {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @db.Uuid
+  createdById      String   @db.Uuid
+  url              String
+  description      String?
+  signingSecretEnc String
+  events           String[]
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User              @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  deliveries   WebhookDelivery[]
+
+  @@index([organizationId, isActive])
+}
+
+model WebhookDelivery {
+  id                  String                @id @default(uuid()) @db.Uuid
+  organizationId      String                @db.Uuid
+  webhookEndpointId   String                @db.Uuid
+  documentId          String?               @db.Uuid
+  eventId             String                @unique
+  eventType           String
+  payloadJson         Json
+  status              WebhookDeliveryStatus @default(PENDING)
+  attemptCount        Int                   @default(0)
+  maxAttempts         Int                   @default(5)
+  httpStatus          Int?
+  responseBodySnippet String?
+  lastError           String?
+  nextRetryAt         DateTime?
+  deliveredAt         DateTime?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  webhookEndpoint WebhookEndpoint @relation(fields: [webhookEndpointId], references: [id], onDelete: Cascade)
+  document        Document?       @relation(fields: [documentId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([webhookEndpointId, status])
+  @@index([status, nextRetryAt])
+}
+
+// ==========================================
+// 7. SUBSCRIPTION BILLING & USAGE LIMITS
+// ==========================================
+
+model SubscriptionPlan {
+  id              String   @id @default(uuid()) @db.Uuid
+  code            PlanCode @unique
+  name            String
+  monthlyDocLimit Int
+  trialDays       Int?
+  priceInrPaise   Int
+  providerPlanId  String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  subscriptions OrganizationSubscription[]
+}
+
+model OrganizationSubscription {
+  id                     String             @id @default(uuid()) @db.Uuid
+  organizationId         String             @unique @db.Uuid
+  planId                 String             @db.Uuid
+  status                 SubscriptionStatus @default(TRIALING)
+  providerName           String?
+  providerCustomerId     String?
+  providerSubscriptionId String?
+  trialEndsAt            DateTime?
+  currentPeriodStart     DateTime
+  currentPeriodEnd       DateTime
+  docsUsedInPeriod       Int                @default(0)
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan         SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  invoices     BillingInvoice[]
+
+  @@index([status, currentPeriodEnd])
+}
+
+model BillingInvoice {
+  id                String    @id @default(uuid()) @db.Uuid
+  organizationId    String    @db.Uuid
+  subscriptionId    String    @db.Uuid
+  providerInvoiceId String?   @unique
+  amountPaise       Int
+  currency          String    @default("INR")
+  status            String
+  paidAt            DateTime?
+  createdAt         DateTime  @default(now())
+
+  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription OrganizationSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+}

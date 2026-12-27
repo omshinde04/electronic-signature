@@ -1,0 +1,143 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================================
+   CENTRALIZED SAAS DESIGN SYSTEM TOKENS
+   Edit values in :root to re-theme the entire application globally.
+   ============================================================================ */
+:root {
+  /* Core Surfaces */
+  --background: 214 32% 97%;
+  --foreground: 222 47% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --muted: 214 32% 94%;
+  --muted-foreground: 215 18% 46%;
+  --border: 214 26% 89%;
+  --input-border: 214 24% 84%;
+
+  /* Brand & Accent */
+  --primary: 222 76% 45%;
+  --primary-hover: 222 80% 38%;
+  --primary-foreground: 0 0% 100%;
+  --primary-soft: 221 90% 96%;
+  --secondary: 214 28% 93%;
+  --secondary-foreground: 222 47% 15%;
+
+  /* Semantic Status Colors */
+  --success: 158 64% 34%;
+  --success-soft: 152 76% 94%;
+  --success-border: 152 55% 80%;
+  --warning: 34 92% 44%;
+  --warning-soft: 42 96% 94%;
+  --warning-border: 38 88% 80%;
+  --destructive: 0 74% 48%;
+  --destructive-soft: 0 86% 96%;
+  --destructive-border: 0 72% 86%;
+
+  /* Sidebar Theme Tokens */
+  --sidebar: 222 47% 11%;
+  --sidebar-foreground: 210 40% 97%;
+  --sidebar-muted: 215 20% 66%;
+  --sidebar-border: 218 33% 19%;
+  --sidebar-hover: 218 35% 17%;
+  --sidebar-active: 222 76% 52%;
+  --sidebar-active-foreground: 0 0% 100%;
+
+  /* Top Header Tokens */
+  --header: 0 0% 100%;
+  --header-border: 214 26% 89%;
+  --header-height: 4rem;
+  --sidebar-width: 16.5rem;
+
+  /* Geometry & Elevation */
+  --radius: 0.625rem;
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.05);
+  --shadow-card-hover: 0 6px 18px -4px rgb(15 23 42 / 0.08), 0 2px 6px -2px rgb(15 23 42 / 0.04);
+
+  /* Typography Scale */
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  * {
+    border-color: hsl(var(--border));
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-feature-settings: "rlig" 1, "calt" 1;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+@layer components {
+  .saas-card {
+    background-color: hsl(var(--card));
+    color: hsl(var(--card-foreground));
+    border: 1px solid hsl(var(--border));
+    border-radius: calc(var(--radius) + 2px);
+    box-shadow: var(--shadow-card);
+    transition: box-shadow 180ms ease, border-color 180ms ease;
+  }
+
+  .saas-card-interactive:hover {
+    box-shadow: var(--shadow-card-hover);
+    border-color: hsl(var(--primary) / 0.35);
+  }
+
+  .saas-sidebar {
+    background-color: hsl(var(--sidebar));
+    color: hsl(var(--sidebar-foreground));
+    border-right: 1px solid hsl(var(--sidebar-border));
+  }
+
+  .saas-header {
+    height: var(--header-height);
+    background-color: hsl(var(--header) / 0.92);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid hsl(var(--header-border));
+  }
+
+  .saas-page-title {
+    font-size: 1.5rem;
+    line-height: 2rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: hsl(var(--foreground));
+  }
+
+  .saas-section-label {
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: hsl(var(--sidebar-muted));
+  }
+
+  .saas-icon-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: var(--radius);
+    background-color: hsl(var(--primary-soft));
+    color: hsl(var(--primary));
+    flex-shrink: 0;
+  }
+
+  .saas-bg-grid {
+    background-image: radial-gradient(hsl(var(--border)) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "name": "arobix-esign-backend",
+  "version": "1.0.0",
+  "description": "Electronic Signature Platform MVP - Express Modular Monolith (JavaScript)",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
+    "prisma:seed": "node prisma/seed.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@prisma/client": "^6.5.0",
+    "argon2": "^0.45.3",
+    "bullmq": "^5.45.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^8.1.0",
+    "ioredis": "^5.5.0",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
+    "nodemailer": "^11.4.1",
+    "pdf-lib": "^1.17.1",
+    "rate-limit-redis": "^6.0.2",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "prisma": "^6.5.0",
+    "supertest": "^7.0.0",
+    "vitest": "^3.0.8"
+  }
+}

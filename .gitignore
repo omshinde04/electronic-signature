@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Build outputs
+.next/
+.next-*/
+out/
+dist/
+build/
+
+# Private document storage & runtime logs
+storage/
+logs/
+*.log
+
+# Testing & coverage
+coverage/
+playwright-report/
+test-results/
+
+# OS & Neon local link metadata
+.DS_Store
+.neon/
+neon-debug.log*
+.neon
