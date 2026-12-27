@@ -4,6 +4,7 @@ import { createApp } from '../src/app.js';
 import { prisma } from '../src/config/prisma.js';
 import { closeRedisConnections } from '../src/config/redis.js';
 import { S3PrivateStorageAdapter } from '../src/adapters/storageAdapter.js';
+import { BrevoApiEmailAdapter, parseSenderIdentity } from '../src/adapters/emailAdapter.js';
 
 const app = createApp();
 
@@ -115,5 +116,40 @@ describe('Module 9 — Security Controls, Rate Limiting, CORS & Auth Guards', ()
       statusCode: 404,
       code: 'FILE_NOT_FOUND',
     });
+  });
+
+  it('dispatches transactional emails over HTTPS via BrevoApiEmailAdapter', async () => {
+    expect(parseSenderIdentity('Arobix Sign <sender@example.com>', 'Fallback')).toEqual({
+      name: 'Arobix Sign',
+      email: 'sender@example.com',
+    });
+
+    const requests = [];
+    const adapter = new BrevoApiEmailAdapter({
+      apiKey: 'xkeysib-test-key',
+      emailFrom: 'sender@example.com',
+      appName: 'Arobix Sign',
+      fetchFn: async (url, init) => {
+        requests.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+        return {
+          ok: true,
+          json: async () => ({ messageId: '<msg-123@brevo>' }),
+        };
+      },
+    });
+
+    const result = await adapter.send({
+      to: 'signer@example.com',
+      recipientName: 'Test Signer',
+      subject: 'Sign NDA',
+      html: '<p>Sign</p>',
+      text: 'Sign',
+    });
+
+    expect(result).toEqual({ provider: 'brevo', messageId: '<msg-123@brevo>' });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).toBe('https://api.brevo.com/v3/smtp/email');
+    expect(requests[0].headers['api-key']).toBe('xkeysib-test-key');
+    expect(requests[0].body.to[0]).toEqual({ email: 'signer@example.com', name: 'Test Signer' });
   });
 });

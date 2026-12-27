@@ -38,6 +38,63 @@ class SmtpEmailAdapter {
   }
 }
 
+export function parseSenderIdentity(emailFrom, fallbackName) {
+  const raw = String(emailFrom || '').trim();
+  const match = raw.match(/^(.*)<([^>]+)>$/);
+  if (match) {
+    return {
+      name: match[1].trim().replace(/^["']|["']$/g, '') || fallbackName,
+      email: match[2].trim(),
+    };
+  }
+  return { name: fallbackName, email: raw };
+}
+
+export class BrevoApiEmailAdapter {
+  constructor(config = {}) {
+    this.apiKey = config.apiKey ?? env.BREVO_API_KEY;
+    this.emailFrom = config.emailFrom ?? env.EMAIL_FROM;
+    this.appName = config.appName ?? env.APP_NAME;
+    this.fetchFn = config.fetchFn ?? fetch;
+  }
+
+  async send({ to, recipientName, subject, html, text }) {
+    if (!this.apiKey) {
+      throw new Error('BREVO_API_KEY is required when EMAIL_DRIVER=brevo');
+    }
+    const sender = parseSenderIdentity(this.emailFrom, this.appName);
+    const response = await this.fetchFn('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        'api-key': this.apiKey,
+      },
+      body: JSON.stringify({
+        sender,
+        to: [{ email: to, ...(recipientName ? { name: recipientName } : {}) }],
+        subject,
+        htmlContent: html,
+        textContent: text,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      throw new Error(`Brevo API error (${response.status}): ${errText || response.statusText}`);
+    }
+
+    const data = await response.json().catch(() => ({}));
+    logger.info('Email dispatched via Brevo HTTPS API', {
+      to,
+      subject,
+      messageId: data?.messageId || null,
+    });
+    return { provider: 'brevo', messageId: data?.messageId || null };
+  }
+}
+
 class ConsoleEmailAdapter {
   async send({ to, subject, text, devSigningUrl }) {
     if (env.NODE_ENV === 'development') {
@@ -54,10 +111,14 @@ class ConsoleEmailAdapter {
 }
 
 /**
- * Active EmailAdapter resolved via EMAIL_DRIVER ("smtp" | "console").
+ * Active EmailAdapter resolved via EMAIL_DRIVER ("brevo" | "smtp" | "console").
  */
 export const emailAdapter =
-  env.EMAIL_DRIVER === 'smtp' ? new SmtpEmailAdapter() : new ConsoleEmailAdapter();
+  env.EMAIL_DRIVER === 'brevo'
+    ? new BrevoApiEmailAdapter()
+    : env.EMAIL_DRIVER === 'smtp'
+      ? new SmtpEmailAdapter()
+      : new ConsoleEmailAdapter();
 
 /**
  * Sends a signing invitation or reminder email containing a magic signing link.
@@ -104,6 +165,7 @@ export async function sendSigningInvitationEmail({
 
   return emailAdapter.send({
     to,
+    recipientName,
     subject,
     text,
     html,
@@ -119,5 +181,5 @@ export async function sendDocumentCompletedEmail({ to, recipientName, organizati
   const text = `Hello ${recipientName},\n\n"${documentTitle}" from ${organizationName} has been completed by all required signers.`;
   const html = `<p>Hello ${recipientName},</p><p><strong>${documentTitle}</strong> from <strong>${organizationName}</strong> has been completed by all required signers.</p>`;
 
-  return emailAdapter.send({ to, subject, text, html });
+  return emailAdapter.send({ to, recipientName, subject, text, html });
 }

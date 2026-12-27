@@ -42,7 +42,8 @@ const envSchema = z.object({
     .union([z.boolean(), z.string()])
     .transform((v) => v === true || v === 'true')
     .default(true),
-  EMAIL_DRIVER: z.enum(['smtp', 'console']).default('console'),
+  EMAIL_DRIVER: z.enum(['smtp', 'brevo', 'console']).default('console'),
+  BREVO_API_KEY: z.string().optional().default(''),
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
   SMTP_SECURE: z
