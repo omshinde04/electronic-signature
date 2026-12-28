@@ -28,3 +28,4 @@
 - [x] **Cloud Deployment Prep (Step 1):** Production cross-origin cookies, `@aws-sdk/client-s3` storage adapter, storage-backed `seed.js`, and `render.yaml` Blueprint *(Completed & Verified)*
 - [x] **Live Production Deployment & Brevo HTTPS Email:** Deployed Frontend & Backend on Render + Neon Postgres + Supabase S3 Private Storage + Render Redis + Brevo HTTPS API *(Verified End-to-End)*
 - [x] **Deliverable #1 — Project & Architecture Documentation:** Created `docs/PROJECT_DOCUMENTATION.md` and updated `README.md` with live production links, Mermaid diagrams, RBAC matrix, and honest SOW pending boundaries *(Completed)*
+- [x] **Deliverable #2 — Software Development Life Cycle (SDLC):** Created `docs/SDLC.md` covering our 7-phase gated iterative SDLC, technical feasibility findings, verification gates, CI/CD release pipeline, and post-MVP client onboarding roadmap *(Completed)*

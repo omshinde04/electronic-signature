@@ -80,6 +80,7 @@ docker compose up --build
 ## Documentation Index
 
 * **[Project & Architecture Documentation (Deliverable #1)](docs/PROJECT_DOCUMENTATION.md)**
+* **[Software Development Life Cycle (SDLC — Deliverable #2)](docs/SDLC.md)**
 * [REST API & Webhook Reference](docs/API_REFERENCE.md)
 * [Deployment & CI/CD Notes](docs/DEPLOYMENT_AND_CICD.md)
 * [QA & Security Review Summary](docs/QA_AND_SECURITY_REVIEW.md)
