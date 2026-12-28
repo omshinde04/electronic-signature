@@ -81,6 +81,7 @@ docker compose up --build
 
 * **[Project & Architecture Documentation (Deliverable #1)](docs/PROJECT_DOCUMENTATION.md)**
 * **[Software Development Life Cycle (SDLC — Deliverable #2)](docs/SDLC.md)**
+* **[Live Prototype & Interview Demo Guide (Deliverable #3)](docs/DEMO_AND_PROTOTYPE_GUIDE.md)**
 * [REST API & Webhook Reference](docs/API_REFERENCE.md)
 * [Deployment & CI/CD Notes](docs/DEPLOYMENT_AND_CICD.md)
 * [QA & Security Review Summary](docs/QA_AND_SECURITY_REVIEW.md)

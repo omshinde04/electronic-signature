@@ -29,3 +29,4 @@
 - [x] **Live Production Deployment & Brevo HTTPS Email:** Deployed Frontend & Backend on Render + Neon Postgres + Supabase S3 Private Storage + Render Redis + Brevo HTTPS API *(Verified End-to-End)*
 - [x] **Deliverable #1 — Project & Architecture Documentation:** Created `docs/PROJECT_DOCUMENTATION.md` and updated `README.md` with live production links, Mermaid diagrams, RBAC matrix, and honest SOW pending boundaries *(Completed)*
 - [x] **Deliverable #2 — Software Development Life Cycle (SDLC):** Created `docs/SDLC.md` covering our 7-phase gated iterative SDLC, technical feasibility findings, verification gates, CI/CD release pipeline, and post-MVP client onboarding roadmap *(Completed)*
+- [x] **Deliverable #3 — Live Prototype & Interview Demo Guide:** Created `docs/DEMO_AND_PROTOTYPE_GUIDE.md` with 5-minute live walkthrough, local sandbox OTP instructions, top interview Q&A answers, and post-demo secret rotation checklist *(Completed)*
