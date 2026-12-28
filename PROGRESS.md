@@ -26,3 +26,5 @@
   - Added Playwright E2E (`frontend/e2e/signing-flow.spec.js`) — full Chromium signing journey passed.
   - Created `README.md`, `docs/API_REFERENCE.md`, `docs/DEPLOYMENT_AND_CICD.md`, `docs/QA_AND_SECURITY_REVIEW.md`, and `.github/workflows/ci.yml`.
 - [x] **Cloud Deployment Prep (Step 1):** Production cross-origin cookies, `@aws-sdk/client-s3` storage adapter, storage-backed `seed.js`, and `render.yaml` Blueprint *(Completed & Verified)*
+- [x] **Live Production Deployment & Brevo HTTPS Email:** Deployed Frontend & Backend on Render + Neon Postgres + Supabase S3 Private Storage + Render Redis + Brevo HTTPS API *(Verified End-to-End)*
+- [x] **Deliverable #1 — Project & Architecture Documentation:** Created `docs/PROJECT_DOCUMENTATION.md` and updated `README.md` with live production links, Mermaid diagrams, RBAC matrix, and honest SOW pending boundaries *(Completed)*
