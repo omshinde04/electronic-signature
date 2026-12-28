@@ -1,7 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Code2, Copy, KeyRound, RefreshCw, ShieldCheck, Trash2, Webhook } from 'lucide-react';
+import {
+  Check,
+  Code2,
+  Copy,
+  KeyRound,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Webhook,
+} from 'lucide-react';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { apiFetch, API_BASE } from '@/lib/apiClient';
@@ -46,8 +56,109 @@ export default function DevelopersSettingsPage() {
   const [hookDesc, setHookDesc] = useState('');
   const [selectedEvents, setSelectedEvents] = useState(['document.sent', 'document.completed']);
   const [createdSecret, setCreatedSecret] = useState('');
+  const [guideTab, setGuideTab] = useState('prompt');
+  const [copiedId, setCopiedId] = useState('');
 
   const [busy, setBusy] = useState(false);
+
+  function copyWithFeedback(id, value) {
+    navigator.clipboard?.writeText(value);
+    setCopiedId(id);
+    setTimeout(() => {
+      setCopiedId((curr) => (curr === id ? '' : curr));
+    }, 2000);
+  }
+
+  const aiIntegrationPrompt = `Integrate the Arobix Sign REST API v1 and HMAC Webhook receiver into this application.
+
+Environment Variables (never hardcode secrets in source files):
+- AROBIX_API_BASE=${API_BASE}
+- AROBIX_SIGN_API_KEY=<paste_esig_live_key_from_api_keys_dashboard>
+- AROBIX_WEBHOOK_SECRET=<paste_whsec_secret_when_adding_webhook_endpoint>
+
+1) Outbound API Client (Server-Side Only):
+- Send Bearer auth header: "Authorization: Bearer " + process.env.AROBIX_SIGN_API_KEY
+- Send "Idempotency-Key: <unique-uuid>" header on POST /api/v1/documents to prevent duplicate documents on retries.
+- Supported REST API v1 endpoints:
+  * GET  \${AROBIX_API_BASE}/api/v1/documents
+  * POST \${AROBIX_API_BASE}/api/v1/documents
+    Body: {
+      "templateId": "<TEMPLATE_UUID_FROM_TEMPLATES_PAGE>",
+      "title": "Agreement Title",
+      "fieldValues": { "receiving_party": "Client Name" },
+      "signingMode": "SEQUENTIAL", // or "PARALLEL"
+      "sendImmediately": true,
+      "recipients": [{ "name": "Signer Name", "email": "signer@example.com", "signingOrder": 1 }]
+    }
+  * GET  \${AROBIX_API_BASE}/api/v1/documents/:documentId
+  * POST \${AROBIX_API_BASE}/api/v1/documents/:documentId/send
+  * GET  \${AROBIX_API_BASE}/api/v1/documents/:documentId/files/:fileType   (ORIGINAL | PREPARED | COMPLETED | CERTIFICATE)
+  * GET  \${AROBIX_API_BASE}/api/v1/documents/:documentId/audit
+
+2) Inbound Webhook Route (POST /api/webhooks/arobix-sign):
+- Read the UNPARSED raw request body BEFORE JSON parsing.
+- Headers sent by Arobix Sign:
+  * X-Webhook-Event: document.created | document.sent | document.viewed | recipient.signed | recipient.declined | document.completed | document.expired
+  * X-Webhook-Delivery: <unique_event_uuid> (use for idempotent deduplication)
+  * X-Webhook-Signature: t=<unix_seconds>,v1=<hmac_sha256_hex>
+- Verify signature:
+  * Parse timestamp t and v1 from X-Webhook-Signature; reject if |now - t| > 300s.
+  * Compute expected = HMAC_SHA256(AROBIX_WEBHOOK_SECRET, \`\${t}.\${rawBody}\`) in hex.
+  * Compare using crypto.timingSafeEqual; return HTTP 401 if invalid.
+- Persist document status updates (e.g. on recipient.signed / document.completed) and return HTTP 200 quickly.`;
+
+  const webhookVerifierSnippet = `import crypto from 'node:crypto';
+
+// Mount with express.raw({ type: 'application/json' }) BEFORE express.json()
+export function arobixWebhookHandler(req, res) {
+  const signature = req.headers['x-webhook-signature'];
+  const eventType = req.headers['x-webhook-event'];
+  const deliveryId = req.headers['x-webhook-delivery'];
+  const rawBody = req.body instanceof Buffer ? req.body.toString('utf8') : JSON.stringify(req.body);
+
+  const parts = Object.fromEntries(
+    String(signature || '').split(',').map((p) => p.split('='))
+  );
+  const timestamp = Number(parts.t);
+  const v1 = parts.v1;
+
+  if (!timestamp || !v1 || Math.abs(Math.floor(Date.now() / 1000) - timestamp) > 300) {
+    return res.status(401).json({ error: 'Invalid or expired webhook timestamp' });
+  }
+
+  const expected = crypto
+    .createHmac('sha256', process.env.AROBIX_WEBHOOK_SECRET)
+    .update(\`\${timestamp}.\${rawBody}\`)
+    .digest('hex');
+
+  const valid =
+    Buffer.byteLength(expected) === Buffer.byteLength(v1) &&
+    crypto.timingSafeEqual(Buffer.from(expected, 'utf8'), Buffer.from(v1, 'utf8'));
+
+  if (!valid) {
+    return res.status(401).json({ error: 'Invalid webhook HMAC signature' });
+  }
+
+  const payload = JSON.parse(rawBody);
+  // Deduplicate by deliveryId, then handle eventType (e.g., 'document.completed')
+  console.log('Verified Arobix webhook:', { deliveryId, eventType, documentId: payload.documentId });
+  return res.status(200).json({ received: true });
+}`;
+
+  const curlReferenceSnippet = `# 1. List organization documents
+curl -s -H "Authorization: Bearer esig_live_YOUR_API_KEY" \\
+  "${API_BASE}/api/v1/documents"
+
+# 2. Create & send a document from a template (idempotent)
+curl -s -X POST "${API_BASE}/api/v1/documents" \\
+  -H "Authorization: Bearer esig_live_YOUR_API_KEY" \\
+  -H "Idempotency-Key: req-12345" \\
+  -H "Content-Type: application/json" \\
+  -d '{"templateId":"<TEMPLATE_UUID>","title":"API NDA","signingMode":"SEQUENTIAL","sendImmediately":true,"recipients":[{"name":"Signer","email":"signer@example.com","signingOrder":1}]}'
+
+# 3. Verify hash-chained audit trail & completion certificate
+curl -s -H "Authorization: Bearer esig_live_YOUR_API_KEY" \\
+  "${API_BASE}/api/v1/documents/<DOCUMENT_UUID>/audit"`;
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -197,21 +308,39 @@ export default function DevelopersSettingsPage() {
         ) : null}
 
         {createdRawKey ? (
-          <div className="rounded-md border border-success-border bg-success-soft p-4 space-y-2">
-            <p className="text-xs font-semibold text-success">
-              API Key Created — Copy now (shown once):
-            </p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 rounded border border-success-border bg-card px-3 py-2 font-mono text-xs">
+          <div className="rounded-md border border-success-border bg-success-soft p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-success">
+                API Key Created — Copy now (shown once):
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => copyWithFeedback('prompt-banner', aiIntegrationPrompt)}
+              >
+                {copiedId === 'prompt-banner' ? (
+                  <Check className="h-3.5 w-3.5 text-success" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                )}
+                {copiedId === 'prompt-banner' ? 'Prompt Copied!' : 'Copy AI Integration Prompt'}
+              </Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="min-w-0 flex-1 break-all rounded border border-success-border bg-card px-3 py-2 font-mono text-xs">
                 {createdRawKey}
               </code>
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => navigator.clipboard?.writeText(createdRawKey)}
+                onClick={() => copyWithFeedback('rawKey', createdRawKey)}
               >
-                <Copy className="h-3.5 w-3.5" />
-                Copy
+                {copiedId === 'rawKey' ? (
+                  <Check className="h-3.5 w-3.5 text-success" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {copiedId === 'rawKey' ? 'Copied' : 'Copy Key'}
               </Button>
             </div>
           </div>
@@ -222,17 +351,21 @@ export default function DevelopersSettingsPage() {
             <p className="text-xs font-semibold text-success">
               Webhook Signing Secret — Save now (shown once):
             </p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 rounded border border-success-border bg-card px-3 py-2 font-mono text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="min-w-0 flex-1 break-all rounded border border-success-border bg-card px-3 py-2 font-mono text-xs">
                 {createdSecret}
               </code>
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => navigator.clipboard?.writeText(createdSecret)}
+                onClick={() => copyWithFeedback('secret', createdSecret)}
               >
-                <Copy className="h-3.5 w-3.5" />
-                Copy
+                {copiedId === 'secret' ? (
+                  <Check className="h-3.5 w-3.5 text-success" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {copiedId === 'secret' ? 'Copied' : 'Copy'}
               </Button>
             </div>
           </div>
@@ -490,22 +623,86 @@ export default function DevelopersSettingsPage() {
         ) : null}
 
         <Card>
-          <CardHeader className="flex flex-row items-center gap-2.5 space-y-0 pb-3">
-            <div className="saas-icon-pill h-8 w-8">
-              <Code2 className="h-4 w-4" />
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between space-y-0 pb-4">
+            <div className="flex items-center gap-2.5">
+              <div className="saas-icon-pill h-8 w-8">
+                <Code2 className="h-4 w-4" />
+              </div>
+              <div>
+                <CardTitle>Developer Integration Kit &amp; AI Agent Prompt</CardTitle>
+                <CardDescription>
+                  Copy the AI setup prompt into Antigravity, Cursor, or Claude Code to wire APIs &amp; webhooks into any external app
+                </CardDescription>
+              </div>
             </div>
-            <CardTitle>Quick REST API v1 Reference</CardTitle>
+            <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-muted/50 p-1">
+              <Button
+                type="button"
+                size="sm"
+                variant={guideTab === 'prompt' ? 'default' : 'ghost'}
+                onClick={() => setGuideTab('prompt')}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                AI Agent Prompt
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={guideTab === 'webhook' ? 'default' : 'ghost'}
+                onClick={() => setGuideTab('webhook')}
+              >
+                <Webhook className="h-3.5 w-3.5" />
+                Webhook HMAC Code
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={guideTab === 'curl' ? 'default' : 'ghost'}
+                onClick={() => setGuideTab('curl')}
+              >
+                <Code2 className="h-3.5 w-3.5" />
+                cURL Quickstart
+              </Button>
+            </div>
           </CardHeader>
-          <CardContent>
-            <pre className="overflow-x-auto rounded-md bg-sidebar p-4 text-xs text-sidebar-foreground">
-{`curl -X GET "${API_BASE}/api/v1/documents" \\
-  -H "Authorization: Bearer esig_live_YOUR_API_KEY"
-
-curl -X POST "${API_BASE}/api/v1/documents" \\
-  -H "Authorization: Bearer esig_live_YOUR_API_KEY" \\
-  -H "Idempotency-Key: req-12345" \\
-  -H "Content-Type: application/json" \\
-  -d '{"templateId":"<UUID>","title":"API NDA","sendImmediately":true,"recipients":[{"name":"Signer","email":"signer@example.com"}]}'`}
+          <CardContent className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>
+                {guideTab === 'prompt'
+                  ? 'Paste this full specification into your AI coding agent inside your target app repository (e.g. CRM, HR portal, or admin panel).'
+                  : guideTab === 'webhook'
+                    ? 'Express middleware verifying X-Webhook-Signature (t=<unix>,v1=<hmac_sha256>) over the unparsed raw request body.'
+                    : 'Quick Terminal commands targeting your live REST API v1 endpoints.'}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  copyWithFeedback(
+                    `guide-${guideTab}`,
+                    guideTab === 'prompt'
+                      ? aiIntegrationPrompt
+                      : guideTab === 'webhook'
+                        ? webhookVerifierSnippet
+                        : curlReferenceSnippet
+                  )
+                }
+              >
+                {copiedId === `guide-${guideTab}` ? (
+                  <Check className="h-3.5 w-3.5 text-success" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {copiedId === `guide-${guideTab}` ? 'Copied!' : 'Copy Snippet'}
+              </Button>
+            </div>
+            <pre className="max-h-96 overflow-auto rounded-md bg-sidebar p-4 text-xs leading-relaxed text-sidebar-foreground">
+              {guideTab === 'prompt'
+                ? aiIntegrationPrompt
+                : guideTab === 'webhook'
+                  ? webhookVerifierSnippet
+                  : curlReferenceSnippet}
             </pre>
           </CardContent>
         </Card>
